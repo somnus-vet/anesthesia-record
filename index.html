@@ -6009,13 +6009,13 @@ function karteText(c) {
     const ps = g.rows.map(r => parseDose(r.dose));
     const same = (k) => ps.every(p => p && p[k] === ps[0][k]);
     if (g.rows.length > 1 && ps.every(p => p && p.amt !== null) && same('amtU') && same('pkU')) {
-      const n = g.rows.length, amt = ps.reduce((a, p) => a + p.amt, 0);
+      const amt = ps.reduce((a, p) => a + p.amt, 0);
       const pk = ps.every(p => p.pk !== null) ? ps.reduce((a, p) => a + p.pk, 0) : null;
       const ml = ps.every(p => p.ml !== null) ? ps.reduce((a, p) => a + p.ml, 0) : null;
       let t = `${g.drug} 総量 ${fmtN(amt)}${ps[0].amtU}`;
       if (ml !== null && !/^mL$/i.test(ps[0].amtU)) t += ` (${fmtN(ml)}mL)`;
       if (pk !== null) t += `＝${fmtN(pk)}${ps[0].pkU}`;
-      out.push(` ${J([t, g.route], ' ')}${tag}　計${n}回`);
+      out.push(` ${J([t, g.route], ' ')}${tag}`);
       return;
     }
     // 従来: 用量ごとに回数集約
