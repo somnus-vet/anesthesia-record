@@ -5941,6 +5941,7 @@ function karteText(c) {
   try { if (typeof algState === 'function' && algState(c) === 'yes') chips.push('アレルギー: ' + (allergySummaryText(c) || 'あり')); } catch (_) {}
   if (S(c.preMeds)) chips.push(`事前投与中: ${S(c.preMeds)}`);
   if (chips.length) L.push('※ ' + J(chips));
+  const narcAt = L.length; // 麻薬枠はここ(見出しの直後)に差し込む
   // ---------- 経過(節目時刻) ----------
   const tl = [];
   INTRAOP_EVENTS.forEach(e => { const v = hhmm(c[e.key]); if (v) tl.push(`${e.label === '前投薬' ? '前投与' : e.label} ${v}`); });
@@ -5980,18 +5981,66 @@ function karteText(c) {
   if (maint.length) pl.push(` ■維持: ${maint.join('/')}${S(c.maintConc) ? ' ' + S(c.maintConc) + '%' : ''}${S(c.maintO2) ? '　O2 ' + S(c.maintO2) + 'L/min' : ''}${S(c.maintAir) ? '　Air ' + S(c.maintAir) + 'L/min' : ''}`);
   if (S(c.fluidType) || S(c.fluidRate)) pl.push(` ■輸液: ${J([S(c.fluidType), S(c.fluidRate) ? S(c.fluidRate) + 'mL/kg/hr' : ''], ' ')}`);
   if (pl.length) { L.push(''); L.push('[麻酔プラン]'); pl.forEach(x => L.push(x)); }
-  // ---------- 使用薬剤(実投与。薬剤+用量+経路ごとに回数集約) ----------
-  const used = new Map();
+  // ---------- 使用薬剤(実投与。同じ薬剤・経路はまとめて総量表示) ----------
+  // 2026-12-10: こまめに投与した同一薬液は「総量」1行に。用量欄 "1mg/kg = 5.00mg (0.50mL)" を分解して合算。
+  //   CRI(/hr,/min)や形式が読めない手入力は従来どおり「用量ごと×回数」。
+  const parseDose = s => {
+    const m = String(s || '').match(/^\s*([\d.]+)\s*([^\s=()]*?)\s*(?:=\s*([\d.]+)\s*([^\s(]*))?\s*(?:\(\s*([\d.]+)\s*mL\s*\))?\s*$/);
+    if (!m) return null;
+    const u = m[2] || '';
+    if (/\/(hr|min|h)$/i.test(u)) return null;
+    return { pk: /\/kg$/.test(u) ? parseFloat(m[1]) : null, pkU: u, amt: m[3] ? parseFloat(m[3]) : (/\/kg$/.test(u) ? null : parseFloat(m[1])), amtU: m[3] ? m[4] : (/\/kg$/.test(u) ? '' : u), ml: m[5] ? parseFloat(m[5]) : (/^mL$/i.test(u) ? parseFloat(m[1]) : null) };
+  };
+  // 麻薬(麻薬及び向精神薬取締法の麻薬)。ブプレノルフィン/ブトルファノール/トラマドールは含めない
+  const NARC = new Set(['フェンタニル', 'レミフェンタニル', 'モルヒネ', 'ケタミン']);
+  const fmtN = x => String(Math.round(x * 100) / 100);
+  const grp = new Map();
   (c.drugLog || []).forEach(r => {
     if (!r || r.deleted || !S(r.drug)) return;
-    const dose = S(r.dose).replace(/\s*=\s*[\d.]+\s*[^\s(]*/, '').replace(/\s+/g, ' ').trim();
-    const key = `${S(r.drug)}|${dose}|${S(r.route)}`;
-    const ent = used.get(key) || { disp: J([S(r.drug), dose, S(r.route)], ' '), n: 0, mix: new Set() };
-    ent.n++; if (r.mix) ent.mix.add(Number(r.mix)); used.set(key, ent);
+    const key = `${S(r.drug)}|${S(r.route)}`;
+    const g = grp.get(key) || { drug: S(r.drug), route: S(r.route), rows: [], mix: new Set(), first: '' };
+    g.rows.push(r); if (r.mix) g.mix.add(Number(r.mix));
+    grp.set(key, g);
   });
-  if (used.size) {
-    L.push(''); L.push('[使用薬剤]');
-    used.forEach(e => { const tag = e.mix.size ? '（' + Array.from(e.mix).sort().map(m => '混注' + m).join('・') + '）' : ''; L.push(` ${e.disp}${tag}${e.n > 1 ? ' ×' + e.n : ''}`); });
+  const usedLines = [], narcLines = [];
+  grp.forEach(g => {
+    const out = NARC.has(g.drug) ? narcLines : usedLines;
+    const tag = g.mix.size ? '（' + Array.from(g.mix).sort().map(m => '混注' + m).join('・') + '）' : '';
+    const ps = g.rows.map(r => parseDose(r.dose));
+    const same = (k) => ps.every(p => p && p[k] === ps[0][k]);
+    if (g.rows.length > 1 && ps.every(p => p && p.amt !== null) && same('amtU') && same('pkU')) {
+      const n = g.rows.length, amt = ps.reduce((a, p) => a + p.amt, 0);
+      const pk = ps.every(p => p.pk !== null) ? ps.reduce((a, p) => a + p.pk, 0) : null;
+      const ml = ps.every(p => p.ml !== null) ? ps.reduce((a, p) => a + p.ml, 0) : null;
+      let t = `${g.drug} 総量 ${fmtN(amt)}${ps[0].amtU}`;
+      if (ml !== null && !/^mL$/i.test(ps[0].amtU)) t += ` (${fmtN(ml)}mL)`;
+      if (pk !== null) t += `＝${fmtN(pk)}${ps[0].pkU}`;
+      out.push(` ${J([t, g.route], ' ')}${tag}　計${n}回`);
+      return;
+    }
+    // 従来: 用量ごとに回数集約
+    const sub = new Map();
+    g.rows.forEach(r => {
+      const dose = S(r.dose).replace(/\s*=\s*[\d.]+\s*[^\s(]*/, '').replace(/\s+/g, ' ').trim();
+      const e = sub.get(dose) || { disp: J([g.drug, dose, g.route], ' '), n: 0 }; e.n++; sub.set(dose, e);
+    });
+    sub.forEach(e => out.push(` ${e.disp}${tag}${e.n > 1 ? ' ×' + e.n : ''}`));
+  });
+  if (usedLines.length) { L.push(''); L.push('[使用薬剤]'); usedLines.forEach(x => L.push(x)); }
+  // 麻薬CRI(プランで使用＋速度変更の記録)
+  Object.entries(DRUG_GROUPS).forEach(([gk, arr]) => {
+    if (gk !== 'cri') return;
+    (arr || []).forEach(d => {
+      if (!NARC.has(d.label)) return;
+      const dd = (c.drugs || {})[d.key];
+      const chg = (c.freeNotes || []).filter(n => n && !n.deleted && S(n.kind) === 'cri' && S(n.drugLabel) === d.label)
+        .sort((a, b) => S(a.time).localeCompare(S(b.time))).map(n => `${hhmm(n.time)} ${S(n.from) || '0'}→${S(n.to)}`);
+      if (!(dd && dd.use) && !chg.length) return;
+      narcLines.push(` ${d.label} CRI ${dd && S(dd.dose) ? S(dd.dose) + d.unit : ''}${chg.length ? '（速度変更: ' + chg.join('、') + '）' : ''}`.replace(/ CRI （/, ' CRI（'));
+    });
+  });
+  if (narcLines.length) {
+    L.splice(narcAt, 0, '', '━━━━━━━━━━━━━━━━', '★ 麻薬使用あり ★', ...narcLines, '━━━━━━━━━━━━━━━━');
   }
   // ---------- 局所麻酔 ----------
   const la = [];
