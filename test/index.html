@@ -2029,6 +2029,7 @@ const DRUG_GROUPS = {
   induction: [
     { key:'propofol',       label:'プロポフォール',   unit:'mg/kg', dog:'4〜6',  cat:'6〜8',  routes:['IV'],      def:'IV', conc:10 },
     { key:'alfaxalone_i',   label:'アルファキサロン', unit:'mg/kg', dog:'2〜3',  cat:'2〜5',  routes:['IV','IM'], def:'IV', conc:10 },
+    { key:'ketamine_i',     label:'ケタミン',         unit:'mg/kg', dog:'2〜5',  cat:'2〜5',  routes:['IV','IM'], def:'IV', conc:50 },
   ],
   // 追加投与: 前投薬とは別に術中/検査後(CT後など)に投与する薬。前投薬欄にしか無かった
   // メデトミジン/ニカルジピンを、前投薬として扱わずに計画・記録できるようにする
@@ -8774,7 +8775,7 @@ function _indSetSubHtml() {
   }).join('') + `</div>`;
 }
 
-const INDUCTION_STEPS = { propofol: [0.5, 1, 2], alfaxalone_i: [0.25, 0.5, 1] };
+const INDUCTION_STEPS = { propofol: [0.5, 1, 2], alfaxalone_i: [0.25, 0.5, 1], ketamine_i: [0.5, 1, 2] };
 let _indSheetTimer = null;
 function _isInductionKey(key) { return (DRUG_GROUPS.induction || []).some(x => x.key === key); }
 function _indDrugs(focusKey) {
@@ -10232,7 +10233,7 @@ const RV_DRUG_ABBR = {
 const RV_PURPOSE = {
   medetomidine:'鎮静・鎮痛', midazolam:'鎮静・筋弛緩', butorphanol:'鎮痛・鎮静', atropine_p:'徐脈予防',
   nicardipine:'降圧', alfaxalone_p:'鎮静', fentanyl_p:'鎮痛', buprenorphine_p:'鎮痛', morphine:'鎮痛',
-  propofol:'導入', alfaxalone_i:'導入',
+  propofol:'導入', alfaxalone_i:'導入', ketamine_i:'導入',
   cefazolin:'周術期感染予防', ampicillin:'周術期感染予防', cefovecin:'感染予防',
   fentanyl_c:'術中鎮痛', buprenorphine_c:'術中鎮痛', remifentanil:'術中鎮痛', medetomidine_c:'術中鎮痛・鎮静', lidocaine_c:'術中鎮痛',
   ketamine_c:'術中鎮痛(NMDA)', tramadol_c:'術中鎮痛', noradrenaline_c:'昇圧', adrenaline_c:'昇圧・強心',
@@ -10982,7 +10983,7 @@ function rvPurposeInput(pkey, el) {
 const RV_PURPOSE_OPTS = {
   medetomidine: ['鎮静', '鎮痛', 'MAC減少'], midazolam: ['鎮静', '筋弛緩', '抗痙攣'], butorphanol: ['鎮静', '鎮痛'], atropine_p: ['徐脈予防', '分泌抑制'],
   nicardipine: ['降圧'], alfaxalone_p: ['鎮静'], fentanyl_p: ['鎮痛'], buprenorphine_p: ['鎮痛'], morphine: ['鎮痛'],
-  propofol: ['導入'], alfaxalone_i: ['導入'], cefazolin: ['周術期感染予防'], ampicillin: ['周術期感染予防'], cefovecin: ['感染予防'],
+  propofol: ['導入'], alfaxalone_i: ['導入'], ketamine_i: ['導入'], cefazolin: ['周術期感染予防'], ampicillin: ['周術期感染予防'], cefovecin: ['感染予防'],
   fentanyl_c: ['術中鎮痛', 'MAC減少'], buprenorphine_c: ['術中鎮痛'], remifentanil: ['術中鎮痛', 'MAC減少'], medetomidine_c: ['術中鎮痛', '鎮静'], lidocaine_c: ['術中鎮痛', '抗不整脈'],
   ketamine_c: ['術中鎮痛', 'MAC減少'], tramadol_c: ['術中鎮痛'], noradrenaline_c: ['昇圧'], adrenaline_c: ['昇圧', '強心'], phenylephrine_c: ['昇圧'],
   dopamine_c: ['昇圧', '強心'], dobutamine_c: ['強心'], rocuronium_c: ['筋弛緩'], atropine_v: ['徐脈治療'], ephedrine: ['昇圧'], phenylephrine: ['昇圧'],
