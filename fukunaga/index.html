@@ -37,6 +37,7 @@ body{font-family:-apple-system,'Helvetica Neue',Arial,sans-serif;background:var(
 .case-name{font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .case-meta{font-size:13px;color:var(--muted);margin-top:3px}
 .case-del{background:none;border:none;color:#ccc;font-size:20px;padding:8px;cursor:pointer;flex-shrink:0}
+.case-copy{background:none;border:none;color:#888;font-size:19px;padding:8px 6px;cursor:pointer;flex-shrink:0}
 .empty{text-align:center;padding:70px 20px;color:var(--muted)}
 .empty-icon{font-size:64px;margin-bottom:16px}
 .empty-text{font-size:17px;font-weight:600;margin-bottom:8px}
@@ -4245,6 +4246,7 @@ function renderCasesList() {
         <div class="case-name">${esc(name)}${isToday ? '<span class="case-today-badge">本日</span>' : ''}${algState(c) === 'yes' ? '<span class="case-alg-badge">⚠️ｱﾚﾙｷﾞｰ</span>' : ''}${progressBadge}${rvProgressBadge(c)}${rvCommentBadge(c)}</div>
         <div class="case-meta">${esc(c.date)} ${c.caseNo ? '| No.'+esc(c.caseNo) : ''} | ${esc(diag)}</div>
       </div>
+      <button class="case-copy" onclick="event.stopPropagation();copyKarteFromList('${c.id}')" title="麻酔経過をコピー（カルテ貼り付け用）">📋</button>
       <button class="case-del" onclick="event.stopPropagation();deleteCase('${c.id}')" title="削除">🗑</button>
     </div>`;
   }).join('');
@@ -6092,6 +6094,24 @@ function openKarteText() {
   try { collectForm(); } catch (_) {}
   const ta = document.getElementById('karteTextArea'); ta.value = karteText(current);
   document.getElementById('karteModal').classList.add('on');
+}
+// 症例一覧の📋: 症例を開かず・内容表示なしで、カルテ貼り付け用テキストを直接コピー
+async function copyKarteFromList(id) {
+  const c = cases.find(x => x.id === id);
+  if (!c) return;
+  let t = '';
+  try { t = karteText(c); } catch (e) { showToast('麻酔経過を作れませんでした'); return; }
+  let ok = false;
+  try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(t); ok = true; } } catch (_) {}
+  if (!ok) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = t; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.top = '-1000px';
+      document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove();
+    } catch (_) {}
+  }
+  const nm = c.patientName || c.ownerName || '';
+  showToast(ok ? `📋 ${nm} の麻酔経過をコピーしました` : '自動コピーできませんでした。症例を開いて「カルテ貼り付け用テキスト」からコピーしてください');
 }
 function closeKarteText() { document.getElementById('karteModal').classList.remove('on'); }
 async function copyKarteText() {
